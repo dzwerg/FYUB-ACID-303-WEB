@@ -1,0 +1,75 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+(async () => {
+  const b = await chromium.launch(
+    process.env.CHROME ? { executablePath: process.env.CHROME } : {},
+  );
+  try {
+    const p = await b.newPage();
+    let errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.setDefaultTimeout(5000);
+    await p.goto(process.env.URL || "http://127.0.0.1:8133/");
+    await p.click("#play");
+    await p.waitForSelector(".lit");
+    for (let width of [1280, 768, 375, 320]) {
+      await p.setViewportSize({ width, height: 900 });
+      assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    }
+    const snapshot = () => p.evaluate(() => JSON.parse(preset()));
+    const first = await snapshot();
+    await p.click("#rs");
+    const second = await snapshot();
+    assert.deepEqual(first.steps, second.steps);
+    await p.click("#rp");
+    assert.deepEqual((await snapshot()).sound, second.sound);
+    await p.click("#us");
+    await p.click("#up");
+    assert.deepEqual(first, await snapshot());
+    await p.click("#record");
+    await p.waitForTimeout(300);
+    for (const id of ["record", "loop", "mo", "po"]) {
+      const [dl] = await Promise.all([
+        p.waitForEvent("download"),
+        p.click("#" + id),
+      ]);
+      const path = await dl.path(),
+        bytes = fs.readFileSync(path);
+      if (id === "record" || id === "loop") {
+        assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
+        assert(bytes.subarray(44).some((x) => x));
+        if (id === "loop") assert.equal(bytes.length, 180044);
+      } else {
+        await p.selectOption("#patterns", { index: 4 });
+        const [chooser] = await Promise.all([
+          p.waitForEvent("filechooser"),
+          p.click(id === "mo" ? "#mi" : "#pi"),
+        ]);
+        await chooser.setFiles(path);
+        await p.waitForFunction(
+          () => document.querySelector("#patterns").selectedIndex === -1,
+        );
+        await p.waitForFunction(
+          (n) => JSON.parse(preset()).steps[0].n === n,
+          first.steps[0].n,
+        );
+        if (id === "po") assert.deepEqual(JSON.parse(bytes), await snapshot());
+      }
+    }
+    await p.click("#panic");
+    await p.click("#write");
+    await p.keyboard.press("w");
+    assert.equal((await snapshot()).steps[0].n, 37);
+    await p.evaluate(() => {
+      learning = true;
+      target = 1;
+      receive({ data: [176, 74, 127] });
+    });
+    assert.equal((await snapshot()).sound[1], 100);
+    assert.deepEqual(errors, []);
+    console.log("GUI, audio, CC and downloads OK");
+  } finally {
+    await b.close();
+  }
+})();
