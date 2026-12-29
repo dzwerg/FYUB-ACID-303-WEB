@@ -14,6 +14,7 @@ class Instrument {
    let [w,c,r,e,d,a,x,l]=this.sound
    this.v.params(w,100*30**(c/100),r,e,100+18*d,a,x,l)
   }
+  if(m.pause){this.run=false;this.tie=false;this.v.gate(-1,0,0)}
   if(m.stop||m.start)this.reset()
   if(m.start||m.resume)this.run=true
   if(m.note)this.v.gate(...m.note)

@@ -1,0 +1,8 @@
+Open303 · Robin Schmidt · MIT (see dsp/License.txt)
+https://github.com/maddanio/open303 at 52f8614966cde2c1fd9d76369cf9d07e766262ed
+Only Source/DSPCode is included. No VST SDK.
+FFT package (dsp/fft4g.c) · https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html
+Copyright Takuya OOURA, 1996-2001
+You may use, copy, modify and distribute this code for any purpose
+(include commercial use) and without fee. Please refer to this
+package when you modify this code.
