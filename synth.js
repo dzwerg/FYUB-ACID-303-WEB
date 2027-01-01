@@ -18,6 +18,11 @@ class Instrument {
   message(m) {
     if (m.state) {
       Object.assign(this, m.state);
+      this.length = m.state.length ?? this.steps.length;
+      if (this.index >= this.length) {
+        this.index = 0;
+        this.tie = false;
+      }
       let [w, c, r, e, d, a, x, l] = this.sound;
       this.v.params(w, 100 * 30 ** (c / 100), r, e, 100 + 18 * d, a, x, l);
     }
@@ -50,7 +55,7 @@ class Instrument {
     this.tie = s.s && !s.rest;
     this.off = this.tie || s.rest ? Infinity : Math.round(len * 0.61);
     if (!this.external) this.next += len;
-    this.index = (i + 1) % 16;
+    this.index = (i + 1) % this.length;
     this.report(i);
   }
   fill(buffer) {
@@ -90,7 +95,7 @@ function random(seed) {
   return () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
-function pattern(seed) {
+function pattern(seed, length = 16) {
   const r = random(seed),
     pick = (a) => a[Math.floor(r() * a.length)];
   const root = pick([31, 33, 36, 38, 40, 41]),
@@ -101,21 +106,21 @@ function pattern(seed) {
       [0, 4, 7, 10, 12],
     ]);
   const motif = Array.from({ length: 8 }, (_, i) => (i % 4 ? pick(scale) : 0));
-  return Array.from({ length: 16 }, (_, i) => ({
+  return Array.from({ length }, (_, i) => ({
     n:
       root +
-      (i > 8 && r() < 0.4 ? pick(scale) : motif[i % 8]) +
+      (i % 16 > 8 && r() < 0.4 ? pick(scale) : motif[i % 8]) +
       (i && r() < 0.2 ? 12 : 0),
     rest: i % 4 !== 0 && r() < 0.29,
-    a: i === 0 || r() < 0.26,
+    a: i % 16 === 0 || r() < 0.26,
     s: r() < 0.24,
   }));
 }
-function patch(seed) {
+function patch(seed, waves = 2) {
   const r = random(seed),
     val = (a, b) => a + Math.floor(r() * b);
   return [
-    val(0, 2),
+    val(0, waves),
     val(16, 60),
     val(38, 61),
     val(25, 70),
