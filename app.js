@@ -12,6 +12,7 @@ let ctx,
   recording = false,
   blocks = [],
   index = 0,
+  playhead = -1,
   write = false,
   active,
   learning = false,
@@ -20,6 +21,7 @@ let ctx,
 let state = {
   sound: patch(1111),
   steps: pattern(1111),
+  length: 16,
   bpm: 128,
   swing: 12,
   external: false,
@@ -28,13 +30,15 @@ const send = (m) => node?.port.postMessage(m);
 async function audio() {
   if (!ctx) {
     ctx = new AudioContext();
-    const url = URL.createObjectURL(
-      new Blob([Instrument.toString(), "\n(", processor.toString(), ")()"], {
-        type: "text/javascript",
-      }),
-    );
-    ready = ctx.audioWorklet.addModule(url).then(() => {
-      URL.revokeObjectURL(url);
+    const source = Instrument.toString() + "\n(" + processor.toString() + ")()";
+    // A file opened locally may have an opaque origin that rejects blob URLs.
+    const localFile = location.protocol === "file:";
+    const url = localFile
+      ? "data:text/javascript;charset=utf-8," + encodeURIComponent(source)
+      : URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    ready = ctx.audioWorklet.addModule(url).finally(() => {
+      if (!localFile) URL.revokeObjectURL(url);
+    }).then(() => {
       node = new AudioWorkletNode(ctx, "fyub", {
         outputChannelCount: [1],
         processorOptions: { module: module303 },
@@ -55,9 +59,14 @@ async function audio() {
   await ready;
 }
 window.onunhandledrejection = (e) => report(e.reason.message);
+const pageStart = () => index - (index % 16);
 function light(i) {
+  playhead = playing && i < state.length ? i : -1;
   Array.from($("steps").children).forEach((el, k) =>
-    el.classList.toggle("lit", k === i),
+    el.classList.toggle("lit", pageStart() + k === playhead),
+  );
+  Array.from($("pages").children).forEach((el, k) =>
+    el.classList.toggle("running", k === Math.floor(playhead / 16)),
   );
 }
 async function transport(run, resume = false) {
@@ -80,6 +89,18 @@ click("panic", () => {
     .forEach((b) => b.classList.remove("on"));
   ctx?.suspend();
 });
+// Wave IDs 0 and 1 retain the original patches. Paths show one cycle.
+const waves = [
+  ["SAW", "M1 29L79 3V29"],
+  ["SQUARE", "M1 29V3H40V29H79"],
+  ["TRI", "M1 16L20 3L60 29L79 16"],
+  ["SINE", "M1 16C14 -1 27 -1 40 16S66 33 79 16"],
+  ["P25", "M1 29V3H21V29H79"],
+  ["P12.5", "M1 29V3H11V29H79"],
+  ["MIX", "M1 16L40 3V29L79 16"],
+  ["OCT", "M1 29L40 11V21L79 3V29"],
+];
+const soundMax = (i) => i === 0 ? waves.length - 1 : i === 6 ? 1 : 100;
 const names = [
   "WAVE",
   "CUTOFF",
@@ -94,13 +115,16 @@ const controls = names.map((name, i) => {
   const el = document.createElement("label");
   el.innerHTML =
     name +
-    ([0, 6].includes(i)
+    (i === 0
+      ? '<svg viewBox="0 0 80 32" aria-hidden="true"><path/></svg><select id="wave" aria-label="Wellenform"></select>'
+      : i === 6
       ? "<button></button>"
       : '<div class=dial></div><output></output><input type=range aria-label="' +
         name +
         '">');
   $("panel").append(el);
-  const c = el.querySelector("input,button");
+  const c = el.querySelector("input,button,select");
+  if (i === 0) waves.forEach(([name], k) => c.add(new Option(name, k)));
   el.onpointerdown = () => {
     if (learning) {
       target = i;
@@ -127,17 +151,46 @@ for (let i = 0; i < 16; i++) {
   const b = document.createElement("button");
   $("steps").append(b);
   b.onclick = () => {
-    index = i;
+    index = pageStart() + i;
     draw();
   };
 }
+function resize(length) {
+  // Only allocate new bars. Shorter loops keep the unused pages for later.
+  const existing = state.steps.length;
+  while (state.steps.length < length)
+    state.steps.push({ ...state.steps[state.steps.length % existing] });
+  state.length = length;
+  if (index >= length) index %= length;
+}
+$("length").onchange = () => {
+  resize(+$("length").value);
+  draw();
+};
+Array.from($("pages").children).forEach((button, k) => {
+  button.onclick = () => {
+    if (k * 16 >= state.length) resize((k + 1) * 16);
+    index = k * 16 + (index % 16);
+    draw();
+  };
+});
 function draw() {
   send({ state });
+  $("length").value = state.length;
+  Array.from($("pages").children).forEach((button, k) => {
+    const selected = pageStart() === k * 16;
+    button.classList.toggle("on", selected);
+    button.setAttribute("aria-pressed", selected);
+    button.classList.toggle("unused", k * 16 >= state.length);
+  });
   controls.forEach((el, i) => {
     const v = state.sound[i],
       btn = el.querySelector("button");
-    if (btn) {
-      btn.textContent = (i ? ["NORMAL", "ACID"] : ["SAW", "SQUARE"])[v];
+    if (i === 0) {
+      $("wave").value = v;
+      el.querySelector("path").setAttribute("d", waves[v][1]);
+    } else if (btn) {
+      btn.textContent = ["NORMAL", "ACID"][v];
       btn.classList.toggle("on", !!v);
     } else {
       el.style.setProperty("--angle", v * 2.7 - 135 + "deg");
@@ -145,8 +198,9 @@ function draw() {
       el.querySelector("output").value = v;
     }
   });
-  state.steps.forEach(({ n, a, s, rest }, i) => {
-    const b = $("steps").children[i];
+  const start = pageStart();
+  Array.from($("steps").children).forEach((b, k) => {
+    const i = start + k, { n, a, s, rest } = state.steps[i];
     b.classList.toggle("on", i === index);
     b.innerHTML =
       "<span>" +
@@ -158,6 +212,7 @@ function draw() {
       (s ? "↗" : "") +
       "</span>";
   });
+  light(playhead);
   $("selected").textContent = "STEP " + pad(index);
   $("pitch").selectedIndex = step().n % 12;
   for (const [id, k] of Object.entries({
@@ -208,18 +263,22 @@ function bank(key, id, count, make, suffix) {
   for (let i = 0; i < count; i++)
     sel.add(new Option((suffix === "s" ? "S" : "P") + pad(i)));
   function load(seed) {
-    state[key] = make(seed);
+    state[key] = key === "steps" ? make(seed, state.length)
+      : make(seed, sel.selectedIndex < 0 ? waves.length : 2);
     draw();
   }
   sel.onchange = () => load(1111 + sel.selectedIndex * 19777);
   click("r" + suffix, () => {
-    history.push([structuredClone(state[key]), sel.selectedIndex]);
+    history.push([structuredClone(state[key]), sel.selectedIndex, state.length]);
     undo.disabled = false;
     sel.selectedIndex = -1;
     load(Math.random() * 4294967296);
   });
   undo.onclick = () => {
-    [state[key], sel.selectedIndex] = history.pop();
+    const [value, selected, length] = history.pop();
+    state[key] = value;
+    sel.selectedIndex = selected;
+    if (key === "steps") resize(length);
     undo.disabled = !history.length;
     draw();
   };
@@ -231,7 +290,7 @@ async function press(n, accent = false) {
   active = n;
   if (write) {
     Object.assign(step(), { n, rest: false });
-    index = (index + 1) % 16;
+    index = (index + 1) % state.length;
     draw();
   }
   await audio();
@@ -327,7 +386,7 @@ function receive({ data: [cmd, n, v], timeStamp: t }) {
     }
     const i = mapping[n];
     if (i != null) {
-      state.sound[i] = Math.round((v / 127) * ([0, 6].includes(i) ? 1 : 100));
+      state.sound[i] = Math.round((v / 127) * soundMax(i));
       draw();
     }
   }
@@ -367,7 +426,7 @@ click("record", async () => {
 click("loop", () => {
   const rate = 48000,
     engine = new Instrument(module303, rate),
-    b = new Float32Array(Math.round((rate * 240) / state.bpm));
+    b = new Float32Array(Math.round((rate * 15 * state.length) / state.bpm));
   engine.message({ state: { ...state, external: false }, start: true });
   engine.fill(b);
   engine.fill(b);
@@ -386,9 +445,11 @@ function restore(data) {
   if (!(
     Array.isArray(p.sound) &&
     p.sound.length === 8 &&
-    p.sound.every((x, i) => valid(x, [0, 6].includes(i) ? 1 : 100)) &&
+    p.sound.every((x, i) => valid(x, soundMax(i))) &&
     Array.isArray(p.steps) &&
-    p.steps.length === 16 &&
+    [16, 32, 48, 64].includes(p.steps.length) &&
+    [16, 32, 48, 64].includes(p.length ?? p.steps.length) &&
+    (p.length ?? p.steps.length) <= p.steps.length &&
     p.steps.every(
       (s) =>
         valid(s.n, 127) &&
@@ -402,9 +463,11 @@ function restore(data) {
   Object.assign(state, {
     sound: p.sound,
     steps: p.steps,
+    length: p.length ?? p.steps.length,
     bpm: p.bpm,
     swing: p.swing,
   });
+  index = 0;
   $("swing").value = p.swing;
   $("bpm").value = p.bpm;
   $("patterns").selectedIndex = $("sounds").selectedIndex = -1;
@@ -450,6 +513,8 @@ for (const id of ["mi", "pi"])
       else {
         const { steps, tempo, swing } = readMidi(await file.arrayBuffer());
         state.steps = steps;
+        state.length = steps.length;
+        index = 0;
         if (swing != null) $("swing").value = state.swing = swing;
         if (tempo >= 40 && tempo <= 260) $("bpm").value = state.bpm = tempo;
         $("patterns").selectedIndex = -1;

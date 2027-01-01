@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><title>FYUB – ACID 303 WEB</title>
+<link rel="icon" href="data:,"><title>FYUB – ACID 303 EXT WEB</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at top,#42464a,#16181b 80%);min-height:100vh;color:#222629;font:700 14px Arial,sans-serif}
@@ -28,6 +28,17 @@ label:focus-within .dial{outline:3px solid orange}
 output{padding:3px 8px;font-size:14px}
 #panel button{width:100%;height:60px;background:#282c30;color:white}
 #panel .on{color:#ff752d}
+#panel label:first-child{min-width:0;gap:6px}
+#panel svg{width:100%;max-width:96px;height:48px;padding:6px;background:#202629;border-radius:4px;box-shadow:inset 0 3px 6px #0009,0 1px #fff}
+#panel path{stroke:#ff8247;stroke-width:2.5;fill:none}
+#wave{width:100%;min-width:0;max-width:112px;padding:4px;font-size:14px}
+.sequence label{white-space:nowrap}
+#pages{display:flex;gap:5px}
+#pages button{width:43px;position:relative;padding:12px 0 3px;font-size:16px}
+#pages button:before{content:"";position:absolute;top:5px;left:28%;width:44%;height:4px;background:#493632;border-radius:4px}
+#pages button.running:before{background:#aaffb0;box-shadow:0 0 5px #33ff53,0 0 1px 1px #303630}
+#pages .unused{color:#62686c;background:#c3c8cb}
+.patterns{margin-left:auto}
 #steps{display:grid;grid-template-columns:repeat(16,1fr);gap:6px;width:100%}
 #steps button{padding:6px 0;height:90px;font-size:16px}
 #steps button:nth-child(4n+1){border-top:4px solid #ff581b}
@@ -40,16 +51,20 @@ output{padding:3px 8px;font-size:14px}
 #keys button.on{background:#ff6628}
 footer{padding-top:17px}
 @media(max-width:900px){main{margin:0 auto;border-radius:0}#panel{grid-template-columns:repeat(4,1fr);row-gap:22px}#steps{grid-template-columns:repeat(8,1fr)}#bank{margin:0}}
-@media(max-width:520px){body{font-size:12px}button,select,input{padding:5px;font-size:13px}#steps{gap:4px}#steps button{font-size:13px;height:78px}#panel{gap:18px 4px}section{gap:8px}small{letter-spacing:1px}}
+@media(max-width:900px){.patterns{margin:0}}
+@media(max-width:520px){.sequence,.patterns{width:100%;justify-content:space-between;gap:4px}#pages button{width:clamp(38px,11vw,46px)}#wave{font-size:12px;padding:1px}#panel svg{height:36px}body{font-size:12px}button,select,input{padding:5px;font-size:13px}#steps{gap:4px}#steps button{font-size:13px;height:78px}#panel{gap:18px 4px}section{gap:8px}small{letter-spacing:1px}}
 </style>
 <main>
-<header><div><h1><em>FYUB</em> ACID 303 <small>WEB</small></h1><small>DATENZWERGS EDELSCHROTT</small></div>
+<header><div><h1><em>FYUB</em> ACID 303 <small>EXT WEB</small></h1><small>DATENZWERGS EDELSCHROTT</small></div>
 <div class=row><div id=status role=status>● READY</div><button id=midiBtn>MIDI</button><button id=learn>LEARN</button><button id=panic>PANIC</button></div></header>
 <section><button id=play>▶ PLAY</button><label>BPM <input type=number min=40 max=260 value=128 id=bpm></label><label>SWING % <input type=number min=0 max=40 value=12 id=swing></label>
 <select id=clock aria-label="Clock"><option>INTERNAL</option><option>EXT MIDI</option></select>
 <div id=bank class=row>SOUND <select id=sounds aria-label="Sound"></select><button id=rs>⚄ RANDOM SOUND</button><button id=us disabled>↶ UNDO</button></div></section>
 <section id=panel></section>
-<section><b>16 STEP SEQUENCER</b><select id=patterns aria-label="Pattern"></select><button id=rp>⚄ RANDOM STEPS</button><button id=up disabled>↶ UNDO</button>
+<section><div class="row sequence"><label>STEPS <select id=length aria-label="Pattern-Länge"><option>16</option><option>32</option><option>48</option><option>64</option></select></label>
+<div id=pages role=group aria-label="Step-Seite">
+<button title="Steps 01–16">1</button><button title="Steps 17–32">2</button><button title="Steps 33–48">3</button><button title="Steps 49–64">4</button></div></div>
+<div class="row patterns"><select id=patterns aria-label="Pattern"></select><button id=rp>⚄ RANDOM STEPS</button><button id=up disabled>↶ UNDO</button></div>
 <div id=steps></div><b id=selected></b><select id=pitch aria-label="Note"></select><button id=down>− OCT</button><button id=oct>+ OCT</button><button id=accent>ACCENT</button><button id=slide>SLIDE</button><button id=rest>PAUSE</button><button id=write>WRITE</button>
 <div id=keys></div></section>
 <section><button id=record>● REC WAV</button><button id=loop>↓ WAV LOOP</button><button id=mi>↑ MIDI</button><button id=mo>↓ MIDI</button><button id=save>SAVE PRESET</button><select id=saved aria-label="Gespeicherte Presets"><option>LOCAL</option></select><button id=pi>↑ PRESET</button><button id=po>↓ PRESET</button><input type=file hidden id=file></section>

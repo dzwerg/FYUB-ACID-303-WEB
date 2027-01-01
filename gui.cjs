@@ -67,6 +67,62 @@ const fs = require("node:fs");
       receive({ data: [176, 74, 127] });
     });
     assert.equal((await snapshot()).sound[1], 100);
+    await p.click("#write");
+    for (let i = 0; i < 8; i++) {
+      await p.selectOption("#wave", String(i));
+      assert.equal((await snapshot()).sound[0], i);
+    }
+    await p.evaluate(() => {
+      learning = true;
+      target = 0;
+      receive({ data: [176, 75, 127] });
+    });
+    assert.equal((await snapshot()).sound[0], 7);
+    for (const k of [1, 2, 3, 4]) {
+      await p.click("#pages button:nth-child(" + k + ")");
+      assert.equal((await snapshot()).length, k * 16);
+      await p.click("#steps button:last-child");
+      assert.equal(await p.textContent("#selected"), "STEP " + k * 16);
+    }
+    await p.click("#write");
+    await p.keyboard.press("k");
+    assert.equal((await snapshot()).steps[63].n, 48);
+    assert.equal(await p.textContent("#selected"), "STEP 01");
+    await p.click("#steps button:last-child");
+    await p.keyboard.press("w");
+    assert.equal(await p.textContent("#selected"), "STEP 17");
+    await p.click("#write");
+    const extended = await snapshot();
+    await p.selectOption("#length", "16");
+    const shortened = await snapshot();
+    assert.equal(shortened.length, 16);
+    await p.evaluate((data) => restore(JSON.stringify(data)), shortened);
+    await p.selectOption("#length", "64");
+    assert.deepEqual(await snapshot(), extended);
+    await p.click("#rp");
+    assert.equal((await snapshot()).steps.length, 64);
+    await p.click("#up");
+    assert.deepEqual(await snapshot(), extended);
+    for (const length of [16, 32, 48, 64]) {
+      await p.selectOption("#length", String(length));
+      const [loop] = await Promise.all([p.waitForEvent("download"), p.click("#loop")]);
+      assert.equal(fs.statSync(await loop.path()).size, 44 + 180000 * length / 16);
+    }
+    await p.fill("#bpm", "260");
+    await p.click("#pages button:last-child");
+    await p.click("#play");
+    await p.waitForSelector("#pages button:nth-child(2).running");
+    assert.equal(await p.locator("#steps .lit").count(), 0);
+    await p.waitForSelector("#pages button:nth-child(4).running");
+    await p.waitForSelector("#steps .lit");
+    await p.waitForSelector("#pages button:first-child.running");
+    await p.click("#play");
+    assert.equal(await p.locator("#pages .running").count(), 0);
+    await p.evaluate((data) => {
+      delete data.length;
+      restore(JSON.stringify(data));
+    }, first);
+    assert.deepEqual(await snapshot(), first);
     assert.deepEqual(errors, []);
     console.log("GUI, audio, CC and downloads OK");
   } finally {

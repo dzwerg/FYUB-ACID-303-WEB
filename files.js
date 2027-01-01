@@ -19,7 +19,7 @@ function wav(blocks, rate) {
     }
   return v.buffer;
 }
-function midi({ steps, bpm, swing }) {
+function midi({ steps, bpm, swing, length = steps.length }) {
   const us = Math.round(6e7 / bpm),
     t = [
       0,
@@ -48,7 +48,7 @@ function midi({ steps, bpm, swing }) {
     t.push(d & 127, ...bytes);
   }
   const at = (i) => 120 * i + (i % 2) * Math.round(1.2 * swing);
-  steps.forEach(({ n, a, s, rest }, i) => {
+  steps.slice(0, length).forEach(({ n, a, s, rest }, i) => {
     if (rest) return;
     event(at(i), 144, n, a ? 120 : 78);
     event(
@@ -58,7 +58,7 @@ function midi({ steps, bpm, swing }) {
       0,
     );
   });
-  event(1920, 255, 47, 0);
+  event(at(length), 255, 47, 0);
   return Uint8Array.from([
     77,
     84,
@@ -91,8 +91,9 @@ function readMidi(buf) {
   let p = 8 + v.getUint32(4),
     tempo,
     swing,
+    lastStep = 0,
     found = false;
-  const steps = Array.from({ length: 16 }, () => ({
+  const steps = Array.from({ length: 64 }, () => ({
     n: 36,
     rest: true,
     a: false,
@@ -100,7 +101,7 @@ function readMidi(buf) {
   }));
   function check(ok) {
     if (!ok)
-      throw Error("MIDI · SMF 0/1 mit Noten im ersten Takt erforderlich");
+      throw Error("MIDI · SMF 0/1 mit Noten in den ersten vier Takten erforderlich");
   }
   check(
     v.getUint32(0) === 0x4d546864 &&
@@ -129,6 +130,7 @@ function readMidi(buf) {
       held = new Map();
     while (p < end) {
       time += variable();
+      lastStep = Math.max(lastStep, (time * 4) / ppq);
       let b = byte();
       if (b >= 128) status = b;
       else p--;
@@ -157,9 +159,10 @@ function readMidi(buf) {
       check(n < 128 && vel < 128);
       let pos = (time * 4) / ppq,
         i = Math.round(pos);
-      if (cmd === 9 && vel && i < 16) {
+      if (cmd === 9 && vel && i < steps.length) {
         steps[i] = { n, a: vel >= 100, s: false, rest: false };
         held.set(id, i);
+        lastStep = Math.max(lastStep, i + 1);
         found = true;
       } else if ((cmd === 8 || (cmd === 9 && !vel)) && held.has(id)) {
         let k = held.get(id);
@@ -169,6 +172,7 @@ function readMidi(buf) {
     }
     check(p === end);
   }
-  check(found);
+  check(found || (swing != null && lastStep > 0));
+  steps.length = Math.min(64, 16 * Math.ceil(lastStep / 16));
   return { steps, tempo, swing };
 }
